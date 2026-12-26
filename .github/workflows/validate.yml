@@ -12,12 +12,21 @@ on:
     - cron: "0 6 * * 1"
   workflow_dispatch:
 
+# The HACS check runs foreign code in its latest state, on purpose: the weekly
+# run is there to notice when HACS changes its rules. Pinning the action to a
+# commit would not hold that code either — it only starts a container image that
+# moves on its own. So the token is what is kept small.
+permissions:
+  contents: read
+
 jobs:
   hacs:
     name: HACS
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: hacs/action@main
         with:
           category: plugin
@@ -27,6 +36,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: "26"
