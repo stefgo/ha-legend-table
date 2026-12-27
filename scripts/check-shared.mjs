@@ -8,7 +8,12 @@
 import { readFileSync } from "node:fs";
 
 const SISTER = "stefgo/ha-statistics-extended-graph";
-const FILES = ["src/shared/time-range.ts", "test/time-range.test.ts"];
+const FILES = [
+  "src/shared/energy-collection-key.ts",
+  "test/energy-collection-key.test.ts",
+  "src/shared/time-range.ts",
+  "test/time-range.test.ts",
+];
 
 const strict = process.argv.includes("--strict");
 const problems = [];

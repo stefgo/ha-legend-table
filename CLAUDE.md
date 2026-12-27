@@ -45,7 +45,7 @@ src/config/normalize-common.ts  setConfig validation and defaults shared by both
 src/config/normalize-statistics.ts  validation of the statistics card
 src/config/normalize-entity.ts  validation of the entity card
 src/data/timespan.ts            timespan modes -> {start, end} + bucket period
-src/shared/time-range.ts        calendar periods and rolling windows (shared, see below)
+src/shared/                     time ranges, key of the energy date picker (shared, see below)
 src/data/energy-collection.ts   subscription to the energy date picker
 src/data/statistics.ts          recorder websocket calls
 src/data/aggregate.ts           buckets -> LegendRow (sum/min/max/avg)
@@ -57,11 +57,12 @@ src/wrapped-card.ts             creates the optional `card:` element
 src/link/                       the three link adapters + controller + graph selection
 ```
 
-### Shared time ranges
+### Shared with the graph
 
-`src/shared/time-range.ts` and `test/time-range.test.ts` are identical in
-`ha-statistics-extended-graph`: a legend and the graph it embeds have to agree on what "last month"
-is. Change both repositories; `scripts/check-shared.mjs` compares them and fails in the weekly run.
+The files in `src/shared/` and their tests (`test/time-range.test.ts`,
+`test/energy-collection-key.test.ts`) are identical in `ha-statistics-extended-graph`: a legend and
+the graph it embeds have to agree on what "last month" is and on which date picker to follow. Change
+both repositories; `scripts/check-shared.mjs` compares them and fails in the weekly run.
 This is our own code in two places, not a dependency on the other card.
 
 ### Three independent axes

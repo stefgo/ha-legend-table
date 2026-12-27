@@ -39,6 +39,12 @@ Extended Graph.
 - With `aggregation.period: auto`, `last_7_days` and `last_30_days` use hourly values. `Min`, `Max`
   and `Ø` therefore refer to hours instead of days.
 
+### The legend follows the right date picker
+
+If its own date picker was not there yet, the legend took any other one it found and kept following
+it. It now waits for the one named by `collection_key`, or for the default one of its dashboard, and
+shows today until then.
+
 ### Dependency updates
 
 - `custom-card-helpers` 2.0.0 → 2.2.1

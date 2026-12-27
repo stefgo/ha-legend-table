@@ -259,7 +259,7 @@ result of each bucket.
 | Option             | Type    | Default  | Description |
 | ------------------ | ------- | -------- | ----------- |
 | `mode`             | string  | `energy` | `energy`, `relative` or `fixed`, described under the table |
-| `collection_key`   | string  | –        | `energy` only: identifies the date picker when a dashboard has several |
+| `collection_key`   | string  | –        | `energy` only: the `collection_key` of the date picker to follow, when a dashboard has several |
 | `period`           | string  | `day`    | `relative` only, described under the table |
 | `offset`           | number  | `0`      | `relative` only: shifts the range; negative values lead into the past, described under the table |
 | `count`            | number  | `1`      | `relative` only, calendar periods: number of units, ending at the one selected by `offset` |
@@ -269,7 +269,9 @@ result of each bucket.
 **`mode: energy`** couples the legend to the dashboard's energy date picker. That is the most
 convenient way to keep it in sync with a neighbouring card: both subscribe to the same date picker
 without knowing about each other. If the dashboard has no energy date picker, the card
-automatically falls back to “today”.
+automatically falls back to “today”. The same happens while the date picker named by
+`collection_key` is missing; the card never follows another one instead, and looks for it again
+every minute.
 
 **`mode: relative`** — `period` is either calendar aligned (`hour`, `day`, `week`, `month`, `year`
 = the current hour / today / this week / …) or a sliding window up to now (`last_60_minutes`,

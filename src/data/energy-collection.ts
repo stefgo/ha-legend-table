@@ -12,8 +12,10 @@
  * `start`/`end` are of interest.
  */
 
-import { calendarRange } from "../shared/time-range";
 import type { HomeAssistant } from "custom-card-helpers";
+
+import { energyCollectionKey } from "../shared/energy-collection-key";
+import { calendarRange } from "../shared/time-range";
 
 export interface EnergyRange {
   start: Date;
@@ -22,26 +24,10 @@ export interface EnergyRange {
 
 type AnyRecord = Record<string, any>;
 
-/**
- * Resolves the collection key. Home Assistant derives it from the panel url
- * (`_energy_<panelUrl>`); an explicit `collection_key` — the same option the
- * energy cards use to run several independent date pickers on one dashboard —
- * takes precedence.
- */
-function collectionKeys(hass: HomeAssistant, configuredKey?: string): string[] {
-  const keys: string[] = [];
-
-  if (configuredKey) {
-    keys.push(configuredKey.startsWith("energy_") ? `_${configuredKey}` : `_energy_${configuredKey}`);
-  }
-
-  const panelUrl = (hass as unknown as AnyRecord).panelUrl;
-  if (typeof panelUrl === "string" && panelUrl) {
-    keys.push(`_energy_${panelUrl}`);
-  }
-
-  keys.push("_energy_dashboard", "_energy");
-  return keys;
+function findCollection(hass: HomeAssistant, configuredKey?: string): AnyRecord | undefined {
+  const key = energyCollectionKey(hass as unknown as AnyRecord, configuredKey);
+  const collection = (hass.connection as unknown as AnyRecord)[key];
+  return collection?.subscribe ? collection : undefined;
 }
 
 /**
@@ -55,9 +41,7 @@ export function findEnergyCollection(
   hass: HomeAssistant,
   configuredKey?: string
 ): boolean {
-  return collectionKeys(hass, configuredKey).some(
-    (key) => (hass.connection as unknown as AnyRecord)[key]?.subscribe
-  );
+  return findCollection(hass, configuredKey) !== undefined;
 }
 
 /**
@@ -70,14 +54,10 @@ async function waitForCollection(
   configuredKey: string | undefined,
   maxAttempts = 6
 ): Promise<AnyRecord | undefined> {
-  const keys = collectionKeys(hass, configuredKey);
-
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
-    for (const key of keys) {
-      const collection = (hass.connection as unknown as AnyRecord)[key];
-      if (collection?.subscribe) {
-        return collection;
-      }
+    const collection = findCollection(hass, configuredKey);
+    if (collection) {
+      return collection;
     }
     await new Promise((resolve) => setTimeout(resolve, Math.min(100 * 2 ** attempt, 2000)));
   }

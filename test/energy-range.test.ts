@@ -20,7 +20,7 @@ it("counts today in full when the picker reports no end", async () => {
       return () => {};
     },
   };
-  const hass = { connection: { _energy: collection }, panelUrl: "energy" };
+  const hass = { connection: { _energy_energy: collection }, panelUrl: "energy" };
   subscribeEnergyRange(hass as never, undefined, onRange, vi.fn());
   await vi.advanceTimersByTimeAsync(5_000);
 
