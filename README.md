@@ -128,7 +128,7 @@ Each entry becomes one legend row, in the order given here.
 | `indicator`         | string          | `legend.indicator` | Color box, icon or nothing in front of the name, see [Color box or icon](#color-box-or-icon-indicator) |
 | `icon`              | string          | –              | Icon for `indicator: icon` / `plain_icon`, e.g. `mdi:solar-power` |
 | `stat_type`         | string          | `change`       | `change`, `sum`, `mean`, `min`, `max`, `state` |
-| `unit`              | string          | metadata       | Unit shown after the values |
+| `unit`              | string          | unit in Home Assistant | Unit shown after the values. Only a label, it converts nothing |
 | `multiply` / `add`  | number          | `1` / `0`      | Linear conversion per bucket (`value * multiply + add`) |
 | `calculation`       | object          | –              | Compute the row from several statistics/constants, see [Calculated rows](#calculated-rows) |
 | `key`               | string          | `statistic_id` | Stable ID of the row, used by [`legend.groups`](#legendgroups) selectors and by [`link`](#linking-another-component-link) |

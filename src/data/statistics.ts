@@ -30,10 +30,9 @@ export type Statistics = Record<string, StatisticValue[]>;
  * Metadata as `recorder/get_statistics_metadata` actually returns it — mirrors
  * `StatisticsMetaData` in `frontend/src/data/recorder.ts`.
  *
- * Note that the unit field is `statistics_unit_of_measurement`. There is no
- * `unit_of_measurement` and no `display_unit_of_measurement` in this payload;
- * the latter existed in much older Home Assistant versions and is kept here as
- * an optional last resort only.
+ * It carries two units: the one the recorder stores the statistic in, and
+ * `display_unit_of_measurement`, the one it answers in. They differ once the
+ * unit of the entity has been changed in Home Assistant.
  */
 export interface StatisticMetadata {
   statistic_id: string;
@@ -41,7 +40,6 @@ export interface StatisticMetadata {
   name?: string | null;
   statistics_unit_of_measurement?: string | null;
   unit_class?: string | null;
-  /** Legacy, pre-2023 Home Assistant; never set on current versions */
   display_unit_of_measurement?: string | null;
 }
 
@@ -91,19 +89,20 @@ async function fetchMetadata(
 /**
  * Remembers the metadata of one set of statistic ids.
  *
- * Metadata answers what a statistic is called and which unit it is stored in.
- * Neither changes while a dashboard is open, yet it was re-fetched with every
- * refresh — for `mode: relative` that is once a minute, for the lifetime of the
- * page, for an answer that is always the same.
+ * Metadata answers what a statistic is called and which unit it is shown in.
+ * Both rarely change while a dashboard is open, yet it was re-fetched with
+ * every refresh — for `mode: relative` that is once a minute, for the lifetime
+ * of the page, for an answer that is nearly always the same.
  *
- * Keyed by the id set, so a config change reloads and nothing else does. An
+ * Keyed by the ids and the current units of their entities: the recorder
+ * converts to those, so a unit changed in Home Assistant has to reload the
+ * metadata along with the values, or the two come apart. An
  * in-flight call is shared rather than duplicated: two refreshes close together
  * would otherwise each ask.
  *
- * The staleness this accepts is deliberate. Since names are resolved from the
- * entity, cached metadata only decides the unit and the name of an *external*
- * statistic — neither of which changes without an integration being
- * reconfigured, which reloads the dashboard anyway.
+ * The staleness this accepts is deliberate. Names are resolved from the entity,
+ * so what can still go stale is the name of an *external* statistic, which does
+ * not change without its integration being reconfigured.
  */
 export class StatisticsMetadataCache {
   private _key = "";
@@ -111,7 +110,10 @@ export class StatisticsMetadataCache {
   private _pending?: Promise<StatisticsMetadata>;
 
   public async get(hass: HomeAssistant, ids: string[]): Promise<StatisticsMetadata> {
-    const key = [...ids].sort().join("\u0000");
+    const key = [...ids]
+      .sort()
+      .map((id) => `${id}\u0001${hass.states?.[id]?.attributes?.unit_of_measurement ?? ""}`)
+      .join("\u0000");
 
     if (key !== this._key) {
       this.clear();
@@ -240,23 +242,11 @@ export function statisticLabel(
 /**
  * Unit of the values this card displays.
  *
- * `statistics_unit_of_measurement` comes first on purpose, and this is where it
- * differs from the frontend's `getDisplayUnit()`, which prefers the entity's
- * current `unit_of_measurement` attribute. That preference is only correct for
- * a caller that also passes `units:` to `recorder/statistics_during_period` and
- * has the recorder convert; without it the recorder answers in the statistic's
- * own unit, so labelling with the entity attribute would put a unit next to
- * numbers that are not in it. The entity attribute is used only when the
- * metadata carries no unit at all.
- *
- * Converting to the user's display unit is a separate change. It is done by
- * passing `units:` to `recorder/statistics_during_period`, which is keyed by
- * unit *class* — one target unit per class, everything of that class converges
- * on it, and classes with no key set keep their native unit. That is the design
- * of the parameter, not a limitation of it: Home Assistant's own
- * `hui-statistics-graph-card` builds its `units` exactly that way. Whatever
- * asks for a conversion has to make this function report the *requested* unit,
- * or the label and the numbers come apart again.
+ * The recorder converts to the current unit of the entity whenever it can, and
+ * reports the result as `display_unit_of_measurement`. That is the only field
+ * that always matches the numbers: the stored unit is wrong after a unit change
+ * and the entity attribute where the recorder cannot convert to it. The others
+ * are fallbacks for metadata that is missing.
  */
 export function statisticUnit(
   hass: HomeAssistant | undefined,
@@ -264,7 +254,7 @@ export function statisticUnit(
   metadata?: StatisticMetadata
 ): string {
   const fromMetadata =
-    metadata?.statistics_unit_of_measurement || metadata?.display_unit_of_measurement;
+    metadata?.display_unit_of_measurement || metadata?.statistics_unit_of_measurement;
   if (fromMetadata) {
     return fromMetadata;
   }

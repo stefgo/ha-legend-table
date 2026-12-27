@@ -21,6 +21,12 @@ Some ranges included values from outside, others missed some:
   month, and so did other ranges of more than 35 days that are not made of whole months.
 - Days on which the clocks change had an hour too many or too few.
 
+### The unit matches the value
+
+After the unit of a sensor had been changed in Home Assistant, the legend showed converted values
+with the old unit, e.g. 10,000 kWh instead of 10,000 Wh. It now shows the unit the recorder answers
+in, and picks up a change while the dashboard is open.
+
 ### New: `count`
 
 `count` includes several calendar units, e.g. `period: month` with `count: 2`, as in the Statistics
