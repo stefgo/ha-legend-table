@@ -52,6 +52,9 @@ export type StatType = "change" | "sum" | "mean" | "min" | "max" | "state";
 
 export const ALL_STAT_TYPES: StatType[] = ["change", "sum", "mean", "min", "max", "state"];
 
+/** What a cell shows for a value that is missing */
+export const MISSING_TEXT = "—";
+
 /** Bucket size requested from the recorder; `auto` derives it from the timespan */
 export type AggregationPeriod = "5minute" | "hour" | "day" | "week" | "month";
 
@@ -485,6 +488,8 @@ export interface LegendRow {
 /** Rendered total row */
 export interface LegendTotal {
   name: string;
+  /** Shown instead of the value when there is nothing to compute it from */
+  text?: string;
   value: number;
   unit: string;
   precision: number;

@@ -32,7 +32,24 @@ in, and picks up a change while the dashboard is open.
 `count` includes several calendar units, e.g. `period: month` with `count: 2`, as in the Statistics
 Extended Graph.
 
+### Missing data is no longer a zero
+
+A row without any data shows `—` instead of `0.00`, and so does a total or a ratio that has nothing
+to compute from. A misspelled ID or a sensor that stopped reporting is now visible.
+
+### More fixes
+
+- `hidden_by_default` hides the linked series in the chart, not only the row, and is announced in
+  `mode: event`.
+- A ratio converts W and kW, or Wh and kWh, to one unit. Calculated rows still need a `multiply` for
+  that; the browser console names the ones without it.
+- A value converted with `multiply` or `add` keeps its decimals: 1,499 W read as `1 kW`.
+- Cards hidden by a visibility condition no longer query the recorder every minute.
+
 ### Please check if you use these
+
+- `stat_type: sum` shows the last running total instead of adding all of them up. For the amount
+  within the timespan use `change`, the default.
 
 - `offset` with a sliding window now moves it by one hour, day or month, as in the graph. So far
   `last_7_days` with `offset: -1` moved by seven days; use `offset: -7` for that.

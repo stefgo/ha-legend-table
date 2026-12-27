@@ -2,7 +2,7 @@
  * Turns recorder buckets into legend rows.
  *
  * `sum` is the aggregate over the whole timespan — added up for the additive
- * `change`/`sum` statistics, condensed instead for a level (`mean`/`min`/`max`/
+ * `change` statistics, condensed instead for a level (`mean`/`min`/`max`/`sum`/
  * `state`), see `aggregateOverBuckets()`. `min`/`max`/`avg` are computed across
  * the *buckets*, so they mean "the smallest/largest/average hour" (or day,
  * month, …) depending on `aggregation.period`.
@@ -18,6 +18,8 @@ import type {
   LegendTotalConfig,
   StatType,
 } from "../config/types";
+import { MISSING_TEXT } from "../config/types";
+import { hintMixedUnits } from "./units";
 import {
   Statistics,
   StatisticsMetadata,
@@ -157,9 +159,10 @@ export function evaluateCalculation(
 /**
  * The `sum` column of a row: the whole timespan condensed into one value.
  *
- * Only `change`/`sum` are additive — adding them up over the buckets is exactly
- * what they mean. A `mean`/`min`/`max`/`state` statistic is a *level*, not an
- * amount: summing the per-bucket values there produces a number that grows with
+ * Only `change` is additive — adding it up over the buckets is exactly what it
+ * means. A `sum` is the running total of the recorder and, like a `state`,
+ * stands for itself: its last value counts. Those and `mean`/`min`/`max` are a
+ * *level*, not an amount: summing the per-bucket values there produces a number that grows with
  * the bucket count (a price averaging 30 ct over an hour read as 360 ct at
  * `5minute` buckets), so those types condense the way the recorder itself does —
  * the average, the smallest, the largest bucket, and the last known level.
@@ -183,6 +186,7 @@ function aggregateOverBuckets(
       return min;
     case "max":
       return max;
+    case "sum":
     case "state":
       return values[values.length - 1] ?? 0;
     default:
@@ -202,6 +206,16 @@ export function buildRows(
   return entities.map((entity, index) => {
     const firstId: string | undefined = entity.statisticIds[0];
     const firstMeta = firstId ? metadata[firstId] : undefined;
+
+    if (entity.calculation) {
+      hintMixedUnits(
+        entity.name ?? entity.key,
+        entity.calculation.terms,
+        entity.multiply,
+        (term) => statisticUnit(hass, term.statisticId, metadata[term.statisticId ?? ""]),
+        (term) => !term.statisticId
+      );
+    }
 
     const raw = entity.calculation
       ? evaluateCalculation(statistics, entity.calculation, entity.statType)
@@ -243,6 +257,8 @@ export function buildRows(
       max: count ? max : 0,
       avg,
       count,
+      // An empty recorder answer is no zero: an unknown id would look like one.
+      text: count ? undefined : MISSING_TEXT,
       links: entity.links,
       showValues: entity.showValues,
     };

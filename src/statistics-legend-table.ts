@@ -36,6 +36,7 @@ import {
   Statistics,
   StatisticsMetadata,
   StatisticsMetadataCache,
+  statisticUnit,
   fetchStatistics,
 } from "./data/statistics";
 import {
@@ -173,7 +174,9 @@ export class StatisticsLegendTableCard extends LegendTableBase<
   }
 
   protected _ratioSum(): RatioSum {
-    return statisticsRatioSum(this._statistics);
+    return statisticsRatioSum(this._statistics, (id) =>
+      statisticUnit(this.hass, id, this._metadata[id])
+    );
   }
 
   /* ---------------------------------------------------------------------- */
@@ -187,6 +190,11 @@ export class StatisticsLegendTableCard extends LegendTableBase<
    */
   private _restartTimespan(): void {
     this._stopTimespan();
+    // Home Assistant configures a card whose visibility condition is not met,
+    // but never attaches it - so nothing would ever stop a timer started here.
+    if (!this.isConnected) {
+      return;
+    }
 
     const timespan = this._config?.raw.timespan;
     const mode = timespan?.mode ?? "energy";

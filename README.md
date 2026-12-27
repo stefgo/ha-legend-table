@@ -133,7 +133,7 @@ Each entry becomes one legend row, in the order given here.
 | `calculation`       | object          | –              | Compute the row from several statistics/constants, see [Calculated rows](#calculated-rows) |
 | `key`               | string          | `statistic_id` | Stable ID of the row, used by [`legend.groups`](#legendgroups) selectors and by [`link`](#linking-another-component-link) |
 | `link`              | string / list   | `key`          | Target(s) in the coupled component, see [`link`](#linking-another-component-link). [`more-info`](#mode-more-info): the entity whose dialog opens, default `statistic_id` |
-| `hidden_by_default` | bool            | `false`        | Row (and its link target) starts hidden. Ignored with [`more-info`](#mode-more-info) |
+| `hidden_by_default` | bool            | `false`        | Row and its link target start hidden, see [Starting hidden](#starting-hidden-hidden_by_default) |
 | `show_values`       | string          | `always`       | When the row shows values, see [When a row shows values](#when-a-row-shows-values-show_values) |
 
 #### Per-theme colors
@@ -254,6 +254,10 @@ there; a division by 0 drops the affected bucket. If a calculation consists only
 yields exactly one value. `entities[].multiply` and `entities[].add` are then applied to the
 result of each bucket.
 
+Values are used in the unit of their statistic. If a calculation combines, for example, Wh and kWh,
+set `multiply` on a term to bring them to one unit. The browser console names calculations that mix
+units of power or energy without a `multiply`.
+
 ### `timespan` — which range is shown
 
 | Option             | Type    | Default  | Description |
@@ -328,12 +332,15 @@ Whether a row shows values at all is set on the row itself, in
 
 #### What the columns mean
 
-The `sum` column adds the buckets up only for the additive statistic types (`stat_type: change`,
-`sum`). For a level — `mean`, `min`, `max`, `state` — adding buckets would produce a value that
-grows with [`aggregation.period`](#aggregation--bucket-size), so the column shows the average,
-smallest, largest and last bucket respectively. That is also what makes
+The `sum` column adds the buckets up only for amounts (`stat_type: change`). For a level — `mean`,
+`min`, `max`, `state` and the running total `sum` — adding buckets would produce a value that grows
+with [`aggregation.period`](#aggregation--bucket-size), so the column shows the average, smallest,
+largest and, for `state` and `sum`, last bucket. That is also what makes
 [`show_values: selection`](#when-a-row-shows-values-show_values) read correctly: a selected period is fetched with a finer
 bucket size than the configured timespan.
+
+A row without any data in the timespan shows `—`, and so does a total that has nothing to add up. A
+`0` is always a recorded one.
 
 `min`, `max` and `avg` are always computed **per bucket** — see
 [`aggregation`](#aggregation--bucket-size) for what that implies.
@@ -356,7 +363,12 @@ bucket size than the configured timespan.
 
 **`mode: ratio`** computes directly from the raw statistic values of the named `statistic_id`s,
 independently of `entities`. That is why it also works for statistics that have no row of their
-own, and why it is unaffected by which rows are currently hidden.
+own, and why it is unaffected by which rows are currently hidden. With `stat_type: sum` or `state`
+the last value of each statistic counts.
+
+If all of them are powers, or all of them energies, they are converted to one unit first, so W and
+kW can be mixed. Any other combination is used as it is, for example kWh per km. Without data, or
+with a denominator of 0, the row shows `—`.
 
 #### `legend.groups`
 
@@ -478,7 +490,8 @@ Each row:
 What a row shows:
 
 - **A number** is shown with `legend.precision` decimal places, or — without it — with the
-  display precision set for the entity in Home Assistant, otherwise 2.
+  display precision set for the entity in Home Assistant, otherwise 2. The precision of the entity
+  does not apply to a value converted with `multiply` or `add`.
 - **A text state** such as `on` or `heat` is shown as Home Assistant shows it, translated. It
   takes no part in a sum.
 - **`unavailable`, `unknown`** or a missing entity is shown as `—` and left out of the sum;
@@ -488,7 +501,8 @@ What a row shows:
 [statistics card](#calculated-rows), with `entity` (and optionally `attribute`) in place of
 `statistic_id` and without `stat_type`. The terms are applied to the current values in
 configuration order. If one of the entities has no number, or a division by 0 occurs, the row
-shows `—` instead of a value computed from an incomplete set.
+shows `—` instead of a value computed from an incomplete set. Mixed units need a `multiply`, as in
+the [statistics card](#calculated-rows).
 
 ```yaml
 entities:
@@ -598,6 +612,17 @@ A click sets all targets to the **same** state. The row is greyed out only once 
 hidden; if only some are hidden (because someone clicked directly in the chart), the row counts as
 visible and the next click hides the rest as well.
 
+#### Starting hidden (`hidden_by_default`)
+
+A row with `hidden_by_default: true` starts greyed out and passes that on to its target once:
+
+- **`chart`** — as soon as the chart has drawn the series. If the embedded card later builds a new
+  chart, the series is visible again.
+- **`event`** — as a `legend-table:toggle` event when the card is attached. JavaScript that starts
+  listening later does not receive it.
+- **`entity`** — not at all: the state of the entity decides, also right after loading.
+- **`more-info`** — the option is ignored.
+
 ### `mode: chart`
 
 Controls cards that render their chart through Home Assistant's own `ha-chart-base` — that is,
@@ -693,7 +718,7 @@ link:
   link_id: energyflow
 ```
 
-**Dispatched** on every click:
+**Dispatched** on every click, and once for a row that [starts hidden](#starting-hidden-hidden_by_default):
 
 ```js
 window.addEventListener("legend-table:toggle", (ev) => {

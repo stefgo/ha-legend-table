@@ -30,6 +30,12 @@ export interface LinkAdapter {
    * the document is the exception: the wrapped card renders without this one.
    */
   sync?(context: LinkContext): void;
+  /**
+   * Brings a target that starts hidden (`hidden_by_default`) into that state.
+   * Returns `false` while the target cannot be reached yet; it is then asked
+   * again. Not implemented where the target keeps a state of its own.
+   */
+  hideInitially?(target: string): boolean;
   /** Called on disconnect; must remove every listener it registered */
   detach(): void;
   /**

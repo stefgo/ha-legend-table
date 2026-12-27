@@ -565,7 +565,8 @@ export abstract class LegendTableBase<
               <div class="legend-total">
                 <span class="legend-name">${total.name}</span>
                 <span class="legend-value">
-                  ${this._format(total.value, total.precision)}${total.unit ? ` ${total.unit}` : ""}
+                  ${total.text ??
+                  `${this._format(total.value, total.precision)}${total.unit ? ` ${total.unit}` : ""}`}
                 </span>
               </div>
             `

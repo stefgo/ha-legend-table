@@ -18,7 +18,9 @@ import type {
   LegendTotalConfig,
   StatType,
 } from "./config/types";
+import { MISSING_TEXT } from "./config/types";
 import type { Statistics } from "./data/statistics";
+import { commonFactors } from "./data/units";
 
 export { DEFAULT_PRECISION };
 
@@ -152,29 +154,65 @@ export function hidesValues(row: LegendRow, selectionActive: boolean): boolean {
   return row.showValues === "never" || (row.showValues === "selection" && !selectionActive);
 }
 
-/** Sums one statistic's raw buckets for the given type, ignoring gaps */
-function sumRawStatistic(statistics: Statistics, statisticId: string, statType: StatType): number {
-  const buckets = statistics[statisticId.trim()];
-  if (!Array.isArray(buckets)) {
-    return 0;
-  }
-  return buckets.reduce((total, bucket) => {
-    const value = bucket?.[statType];
-    return typeof value === "number" && Number.isFinite(value) ? total + value : total;
-  }, 0);
+/**
+ * Sums the operands of a `total: {mode: ratio}`, `undefined` when none of them
+ * has a value. `operands` names all of the ratio, numerator and denominator:
+ * they are brought to one unit only when every one of them is a power, or every
+ * one an energy. Anything else, like kWh per km, is meant the way it is.
+ */
+export type RatioSum = (
+  ids: string[],
+  statType: StatType,
+  operands: string[]
+) => number | undefined;
+
+/**
+ * Builds a `RatioSum` from what a card knows about an id: the statistics card
+ * its recorder buckets, the entity card its current state.
+ */
+export function ratioSumOf(
+  valueOf: (id: string, statType: StatType) => number | undefined,
+  unitOf: (id: string) => string | undefined
+): RatioSum {
+  return (ids, statType, operands) => {
+    const factors = commonFactors(operands.map((id) => unitOf(id.trim())));
+
+    let total: number | undefined;
+    ids.forEach((raw) => {
+      const id = typeof raw === "string" ? raw.trim() : "";
+      const value = id ? valueOf(id, statType) : undefined;
+      if (value !== undefined) {
+        total = (total ?? 0) + value * (factors?.[unitOf(id) ?? ""] ?? 1);
+      }
+    });
+    return total;
+  };
 }
 
 /**
- * Sums the operands of a `total: {mode: ratio}`. Each card answers this from
- * its own source: the statistics card from raw recorder buckets, the entity
- * card from current states.
+ * One statistic condensed over its raw buckets, ignoring gaps. A running total
+ * or a state stands for itself, everything else is added up.
  */
-export type RatioSum = (ids: string[], statType: StatType) => number;
+function condenseRawStatistic(
+  statistics: Statistics,
+  statisticId: string,
+  statType: StatType
+): number | undefined {
+  const values = (statistics[statisticId] ?? [])
+    .map((bucket) => bucket?.[statType])
+    .filter((value): value is number => typeof value === "number" && Number.isFinite(value));
+  if (statType === "sum" || statType === "state") {
+    return values[values.length - 1];
+  }
+  return values.length ? values.reduce((total, value) => total + value, 0) : undefined;
+}
 
 /** The `RatioSum` of the statistics card, over the raw buckets it fetched */
-export function statisticsRatioSum(statistics: Statistics): RatioSum {
-  return (statisticIds, statType) =>
-    statisticIds.reduce((total, id) => total + sumRawStatistic(statistics, id, statType), 0);
+export function statisticsRatioSum(
+  statistics: Statistics,
+  unitOf: (id: string) => string | undefined
+): RatioSum {
+  return ratioSumOf((id, statType) => condenseRawStatistic(statistics, id, statType), unitOf);
 }
 
 /**
@@ -205,14 +243,18 @@ export function computeTotal(
 
   if (total.mode === "ratio") {
     const statType = total.stat_type ?? "change";
-    const numerator = ratioSum(total.numerator ?? [], statType);
-    const denominator = ratioSum(total.denominator ?? [], statType);
+    const operands = [...(total.numerator ?? []), ...(total.denominator ?? [])];
+    const numerator = ratioSum(total.numerator ?? [], statType, operands);
+    const denominator = ratioSum(total.denominator ?? [], statType, operands);
+    // Nothing measured, or nothing to relate to: 0 % would claim a result.
+    const value = numerator === undefined || !denominator ? undefined : numerator / denominator;
 
     return {
       name:
         total.name ??
         localize("ui.panel.lovelace.cards.energy.energy_usage_graph.autarky", "Autarkie"),
-      value: denominator === 0 ? 0 : (numerator / denominator) * 100,
+      value: (value ?? 0) * 100,
+      text: value === undefined ? MISSING_TEXT : undefined,
       unit: total.unit ?? "%",
       precision: total.precision ?? 1,
     };
@@ -230,6 +272,8 @@ export function computeTotal(
     // A mixed-unit sum is meaningless; the unit is dropped in that case.
     unit: total.unit ?? (units.size === 1 ? [...units][0] : ""),
     value,
+    // Rows that are all without a value have no total either.
+    text: visibleRows.length && visibleRows.every((row) => row.count === 0) ? MISSING_TEXT : undefined,
     precision: total.precision ?? precision,
   };
 }

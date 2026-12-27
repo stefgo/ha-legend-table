@@ -267,6 +267,17 @@ export class ChartLinkAdapter implements LinkAdapter {
     this._syncHidden();
   }
 
+  /** Waits for the chart to draw a series of this target. */
+  public hideInitially(target: string): boolean {
+    const ids = this._seriesIds();
+    const present = this._resolveSeriesIds(target).some((id) => ids.includes(id));
+    if (!present || typeof this._chartBase?._handleDatasetToggle !== "function") {
+      return false;
+    }
+    this.toggle(target, true);
+    return true;
+  }
+
   /**
    * With several matching series the target counts as hidden only once all of
    * them are, mirroring how the controller treats a row with several targets.

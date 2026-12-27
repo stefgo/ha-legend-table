@@ -23,13 +23,13 @@ import type {
   ResolvedLiveCalculation,
   ResolvedLiveEntity,
 } from "../config/normalize-entity";
+import { MISSING_TEXT } from "../config/types";
 import type { LegendConfig, LegendRow } from "../config/types";
+import { ratioSumOf } from "../legend-stats";
 import type { RatioSum } from "../legend-stats";
+import { hintMixedUnits } from "./units";
 import { collectRatioTotals, evaluateCalculation } from "./aggregate";
 import { Statistics, statisticLabel } from "./statistics";
-
-/** What a cell shows for a value that cannot be read */
-export const MISSING_TEXT = "—";
 
 /** States Home Assistant uses for "no value", which are not text to show */
 const MISSING_STATES = new Set(["unavailable", "unknown"]);
@@ -201,6 +201,14 @@ function defaultUnit(hass: HomeAssistant | undefined, entity: ResolvedLiveEntity
 /** The value a row shows, before `multiply`/`add` */
 function rowValue(hass: HomeAssistant | undefined, entity: ResolvedLiveEntity): LiveValue {
   if (entity.calculation) {
+    hintMixedUnits(
+      entity.name ?? entity.key,
+      entity.calculation.terms,
+      entity.multiply,
+      (term) =>
+        term.source && !term.source.attribute ? stateUnit(hass, term.source.entityId) : undefined,
+      (term) => !term.source
+    );
     const value = evaluateLiveCalculation(hass, entity.calculation);
     return value === undefined ? { kind: "missing" } : { kind: "number", value };
   }
@@ -237,7 +245,8 @@ export function buildLiveRows(
     const value =
       live.kind === "number" ? live.value * entity.multiply + entity.add : 0;
     const precision =
-      entity.source && !entity.source.attribute
+      // Set for the unit of the entity, so it says nothing about a converted value.
+      entity.source && !entity.source.attribute && entity.multiply === 1 && entity.add === 0
         ? displayPrecision(hass, entity.source.entityId)
         : undefined;
 
@@ -268,12 +277,13 @@ export function buildLiveRows(
  * a number contributes nothing.
  */
 export function liveRatioSum(hass: HomeAssistant | undefined): RatioSum {
-  return (ids) =>
-    ids.reduce((total, id) => {
-      const entityId = typeof id === "string" ? id.trim() : "";
-      const value = entityId ? readLiveValue(hass, { entityId }) : { kind: "missing" as const };
-      return value.kind === "number" ? total + value.value : total;
-    }, 0);
+  return ratioSumOf(
+    (id) => {
+      const value = readLiveValue(hass, { entityId: id });
+      return value.kind === "number" ? value.value : undefined;
+    },
+    (id) => stateUnit(hass, id)
+  );
 }
 
 /**

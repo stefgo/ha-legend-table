@@ -4,11 +4,11 @@ import type { HomeAssistant } from "custom-card-helpers";
 import { normalizeLiveConfig } from "../src/config/normalize-entity";
 import type { LiveEntityConfig } from "../src/config/types";
 import {
-  MISSING_TEXT,
   buildLiveRows,
   collectLiveEntities,
   liveRatioSum,
 } from "../src/data/live";
+import { MISSING_TEXT } from "../src/config/types";
 import { computeTotal } from "../src/legend-stats";
 
 interface FakeState {

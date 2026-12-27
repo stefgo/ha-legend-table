@@ -35,6 +35,8 @@ export class LinkController {
   private _hidden = new Set<string>();
   private _notify: () => void;
   private _moreInfo = false;
+  /** Targets of `hidden_by_default` an adapter has yet to pass on */
+  private _pending = new Map<LinkAdapter, Set<string>>();
 
   constructor(notify: () => void) {
     this._notify = notify;
@@ -50,6 +52,11 @@ export class LinkController {
     // A click never hides a row in `more-info` mode, so a row hidden from the
     // start could never come back.
     this._hidden = this._moreInfo ? new Set() : new Set(hiddenByDefault);
+    this._pending = new Map(
+      this._adapters
+        .filter((adapter) => adapter.hideInitially)
+        .map((adapter) => [adapter, new Set(this._hidden)])
+    );
   }
 
   /**
@@ -68,6 +75,7 @@ export class LinkController {
   public attach(host: HTMLElement, wrappedCard: HTMLElement | undefined, hass: HomeAssistant | undefined): void {
     this._context = { host, wrappedCard, hass, notify: this._notify };
     this._adapters.forEach((adapter) => adapter.attach(this._context!));
+    this._hidePending();
   }
 
   /**
@@ -80,6 +88,29 @@ export class LinkController {
   public sync(host: HTMLElement, wrappedCard: HTMLElement | undefined, hass: HomeAssistant | undefined): void {
     this._context = { host, wrappedCard, hass, notify: this._notify };
     this._adapters.forEach((adapter) => adapter.sync?.(this._context!));
+    this._hidePending();
+  }
+
+  /**
+   * Hands `hidden_by_default` on, once per target. Until then the row shows the
+   * local state; afterwards the target leads.
+   */
+  private _hidePending(): void {
+    let changed = false;
+    this._pending.forEach((targets, adapter) => {
+      targets.forEach((target) => {
+        if (adapter.hideInitially?.(target)) {
+          targets.delete(target);
+          changed = true;
+        }
+      });
+      if (!targets.size) {
+        this._pending.delete(adapter);
+      }
+    });
+    if (changed) {
+      this._notify();
+    }
   }
 
   public detach(): void {
@@ -106,6 +137,9 @@ export class LinkController {
    */
   private _isTargetHidden(target: string): boolean {
     for (const adapter of this._adapters) {
+      if (this._pending.get(adapter)?.has(target)) {
+        continue; // what it reports is not the start state yet
+      }
       const hidden = adapter.isHidden(target);
       if (hidden !== undefined) {
         return hidden;
@@ -130,6 +164,8 @@ export class LinkController {
     const hidden = !this.isHidden(targets);
 
     targets.forEach((target) => {
+      // A click overrules a start state that is still waiting for its target.
+      this._pending.forEach((waiting) => waiting.delete(target));
       if (hidden) {
         this._hidden.add(target);
       } else {

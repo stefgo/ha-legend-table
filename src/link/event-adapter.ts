@@ -66,6 +66,12 @@ export class EventLinkAdapter implements LinkAdapter {
     );
   }
 
+  /** Announced once; a card that listens later asks nothing and gets nothing. */
+  public hideInitially(target: string): boolean {
+    this.toggle(target, true);
+    return true;
+  }
+
   public isHidden(target: string): boolean | undefined {
     return this._hidden.has(target) ? true : undefined;
   }
