@@ -10,6 +10,29 @@ dev keeps the text; the stable release from main empties this file again.
 Nothing inside an HTML comment is published.
 -->
 
+### Totals match the selected range
+
+Some ranges included values from outside, others missed some:
+
+- Last week, last month and a month selected in an embedded graph counted the following day as well.
+  So did a selected day with `aggregation.period: day`.
+- `hour` and `last_60_minutes` always showed 0, `last_24_hours` only 23 hours.
+- `last_7_days`, `last_30_days` and `last_12_months` started at the beginning of their first day or
+  month, and so did other ranges of more than 35 days that are not made of whole months.
+- Days on which the clocks change had an hour too many or too few.
+
+### New: `count`
+
+`count` includes several calendar units, e.g. `period: month` with `count: 2`, as in the Statistics
+Extended Graph.
+
+### Please check if you use these
+
+- `offset` with a sliding window now moves it by one hour, day or month, as in the graph. So far
+  `last_7_days` with `offset: -1` moved by seven days; use `offset: -7` for that.
+- With `aggregation.period: auto`, `last_7_days` and `last_30_days` use hourly values. `Min`, `Max`
+  and `Ø` therefore refer to hours instead of days.
+
 ### Dependency updates
 
 - `custom-card-helpers` 2.0.0 → 2.2.1

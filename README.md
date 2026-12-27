@@ -261,7 +261,8 @@ result of each bucket.
 | `mode`             | string  | `energy` | `energy`, `relative` or `fixed`, described under the table |
 | `collection_key`   | string  | –        | `energy` only: identifies the date picker when a dashboard has several |
 | `period`           | string  | `day`    | `relative` only, described under the table |
-| `offset`           | number  | `0`      | `relative` only: shifts by whole periods into the past |
+| `offset`           | number  | `0`      | `relative` only: shifts the range; negative values lead into the past, described under the table |
+| `count`            | number  | `1`      | `relative` only, calendar periods: number of units, ending at the one selected by `offset` |
 | `start` / `end`    | string  | –        | `fixed` only: ISO 8601 timestamps |
 | `follow_selection` | boolean | `true`   | Follow a period selected in an embedded graph, see [Following a graph selection](#following-a-graph-selection) |
 
@@ -274,6 +275,14 @@ automatically falls back to “today”.
 = the current hour / today / this week / …) or a sliding window up to now (`last_60_minutes`,
 `last_24_hours`, `last_7_days`, `last_30_days`, `last_12_months`). The range is re-resolved every
 minute.
+
+`offset` counts from now: `period: month` with `offset: -1` is last month, with `count: 2` it is the
+last two. A sliding window moves by one hour (`last_60_minutes`), one month (`last_12_months`) or one
+day (all others), the same as in the
+[Statistics Extended Graph](https://github.com/stefgo/ha-statistics-extended-graph).
+
+A sliding window ends where the recorder has finished values: at the last full five minutes
+(`last_60_minutes`), at midnight today (`last_12_months`) or at the last full hour (all others).
 
 **`mode: fixed`** — an explicit `start`/`end` that never moves.
 
@@ -392,8 +401,21 @@ Two values are worth knowing:
 
 The bucket size is not only a performance question: `min`/`max`/`avg` are computed **per bucket**.
 With `period: day`, `Max` is therefore the strongest day; with `period: hour` the strongest hour.
-`Σ` is unaffected by this. `auto` follows Home Assistant's own rule (> 35 days → `month`, > 2 days
-→ `day`, otherwise `hour`).
+
+`auto` picks a size that keeps `Σ` exact for the range:
+
+| Range | Bucket |
+| ----- | ------ |
+| up to 2 hours, running or just ended | `5minute` |
+| up to 2 days | `hour` |
+| longer, starting at midnight | `day` |
+| longer, starting during the day (`last_7_days`, `last_30_days`) | `hour` |
+| more than 35 days, whole months | `month` |
+| more than 35 days, otherwise | `day` |
+
+The recorder answers in whole buckets. A size set by hand is therefore reduced if it is longer than
+the range, but it can still reach over its edges: `week` over a month adds the days of the first and
+last week that lie outside it.
 
 ---
 

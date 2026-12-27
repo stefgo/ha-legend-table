@@ -114,6 +114,8 @@ export interface TimespanConfig {
   period?: RelativePeriod;
   /** `mode: relative` only: shifts the range by whole periods, defaults to 0 */
   offset?: number;
+  /** Calendar periods only: number of units ending at `offset`, defaults to 1 */
+  count?: number;
   /** `mode: fixed` only: ISO 8601 timestamp, defaults to the start of today */
   start?: string;
   /** `mode: fixed` only: ISO 8601 timestamp, defaults to the end of `start`'s day */

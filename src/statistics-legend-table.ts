@@ -41,7 +41,6 @@ import {
 import {
   ResolvedTimespan,
   periodFor,
-  periodForSelection,
   resolveTimespan,
 } from "./data/timespan";
 import { RatioSum, hidesValues, statisticsRatioSum } from "./legend-stats";
@@ -291,9 +290,7 @@ export class StatisticsLegendTableCard extends LegendTableBase<
     const ratioTotals = collectRatioTotals(config.raw.legend);
     const statisticIds = collectStatisticIds(config.entities, ratioTotals);
     const statTypes = collectStatTypes(config.entities, ratioTotals);
-    const period = this._selection
-      ? periodForSelection(config.raw.aggregation?.period, range)
-      : periodFor(config.raw.aggregation?.period, range);
+    const period = periodFor(config.raw.aggregation?.period, range);
 
     const token = ++this._fetchToken;
     try {

@@ -12,6 +12,7 @@
  * `start`/`end` are of interest.
  */
 
+import { calendarRange } from "../shared/time-range";
 import type { HomeAssistant } from "custom-card-helpers";
 
 export interface EnergyRange {
@@ -118,8 +119,9 @@ export function subscribeEnergyRange(
           return;
         }
         const start = new Date(data.start);
-        // The picker leaves `end` unset for "today"; the range then runs to now.
-        const end = data.end ? new Date(data.end) : new Date();
+        // The picker may leave `end` unset; the range then includes all of today.
+        // Ending it now would make a day look too short for a bucket of one day.
+        const end = data.end ? new Date(data.end) : calendarRange("day", new Date()).end;
         if (!Number.isNaN(start.getTime()) && !Number.isNaN(end.getTime())) {
           onRange({ start, end });
         }

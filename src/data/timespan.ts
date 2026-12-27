@@ -15,134 +15,63 @@
 import type {
   AggregationPeriod,
   AggregationSetting,
-  RelativePeriod,
   TimespanConfig,
 } from "../config/types";
+import { calendarRange, isCalendarPeriod, rollingRange } from "../shared/time-range";
+import type { RollingPeriod } from "../shared/time-range";
 
 export interface ResolvedTimespan {
   start: Date;
   end: Date;
 }
 
-export interface StatisticsRange extends ResolvedTimespan {
-  period: AggregationPeriod;
-}
-
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
-function startOfHour(date: Date): Date {
-  const result = new Date(date);
-  result.setMinutes(0, 0, 0);
-  return result;
-}
-
-function startOfDay(date: Date): Date {
-  const result = new Date(date);
-  result.setHours(0, 0, 0, 0);
-  return result;
-}
-
-/** Week starts on Monday, matching Home Assistant's default for energy ranges */
-function startOfWeek(date: Date): Date {
-  const result = startOfDay(date);
-  const weekday = (result.getDay() + 6) % 7;
-  result.setDate(result.getDate() - weekday);
-  return result;
-}
-
-function startOfMonth(date: Date): Date {
-  const result = startOfDay(date);
-  result.setDate(1);
-  return result;
-}
-
-function startOfYear(date: Date): Date {
-  const result = startOfMonth(date);
-  result.setMonth(0);
-  return result;
-}
-
-function addMonths(date: Date, months: number): Date {
-  const result = new Date(date);
-  // Clamp to the last day of the target month so e.g. Jan 31 + 1 month lands on
-  // Feb 28/29 instead of rolling over into March.
-  const targetDay = result.getDate();
-  result.setDate(1);
-  result.setMonth(result.getMonth() + months);
-  const daysInTargetMonth = new Date(
-    result.getFullYear(),
-    result.getMonth() + 1,
-    0
-  ).getDate();
-  result.setDate(Math.min(targetDay, daysInTargetMonth));
-  return result;
-}
-
 /**
- * Resolves a `relative` timespan. The `hour`/`day`/`week`/`month`/`year` periods
- * are calendar-aligned (the current hour, today, this week, …) and `offset`
- * shifts them by whole periods into the past; the `last_*` periods are rolling
- * windows ending now, where `offset` shifts by the window length.
+ * Rolling windows end at the last moment the recorder has compiled values for:
+ * five minutes for `last_60_minutes`, the full hour for the longer ones. A
+ * window of 24 hours then holds 24 finished hours rather than 23.
  */
-function resolveRelative(config: TimespanConfig, now: Date): ResolvedTimespan {
-  const period: RelativePeriod = config.period ?? "day";
-  const offset = typeof config.offset === "number" ? config.offset : 0;
-
+function lastCompiled(period: RollingPeriod, now: Date): Date {
+  const end = new Date(now);
   switch (period) {
-    case "hour": {
-      const start = startOfHour(new Date(now.getTime() + offset * HOUR));
-      return { start, end: new Date(start.getTime() + HOUR) };
-    }
-    case "day": {
-      const start = startOfDay(new Date(now.getTime() + offset * DAY));
-      return { start, end: new Date(start.getTime() + DAY) };
-    }
-    case "week": {
-      const start = startOfWeek(new Date(now.getTime() + offset * 7 * DAY));
-      return { start, end: new Date(start.getTime() + 7 * DAY) };
-    }
-    case "month": {
-      const start = startOfMonth(addMonths(now, offset));
-      return { start, end: addMonths(start, 1) };
-    }
-    case "year": {
-      const start = startOfYear(addMonths(now, offset * 12));
-      return { start, end: addMonths(start, 12) };
-    }
     case "last_60_minutes":
-      return rollingWindow(now, 60 * MINUTE, offset);
+      end.setMinutes(Math.floor(end.getMinutes() / 5) * 5, 0, 0);
+      return end;
     case "last_24_hours":
-      return rollingWindow(now, DAY, offset);
     case "last_7_days":
-      return rollingWindow(now, 7 * DAY, offset);
     case "last_30_days":
-      return rollingWindow(now, 30 * DAY, offset);
-    case "last_12_months": {
-      const end = offset ? addMonths(now, offset * 12) : now;
-      return { start: addMonths(end, -12), end };
-    }
-    default:
-      return { start: startOfDay(now), end: new Date(startOfDay(now).getTime() + DAY) };
+      end.setMinutes(0, 0, 0);
+      return end;
+    case "last_12_months":
+      end.setHours(0, 0, 0, 0);
+      return end;
   }
 }
 
-function rollingWindow(now: Date, length: number, offset: number): ResolvedTimespan {
-  const end = new Date(now.getTime() + offset * length);
-  return { start: new Date(end.getTime() - length), end };
+function resolveRelative(config: TimespanConfig, now: Date): ResolvedTimespan {
+  const period = config.period ?? "day";
+  const offset = typeof config.offset === "number" ? config.offset : 0;
+  const count = Number.isInteger(config.count) && config.count! >= 1 ? config.count! : 1;
+
+  return isCalendarPeriod(period)
+    ? calendarRange(period, now, offset, count)
+    : rollingRange(period, lastCompiled(period, now), offset);
 }
 
 /** Resolves a `fixed` timespan, defaulting to today when unparseable */
 function resolveFixed(config: TimespanConfig, now: Date): ResolvedTimespan {
   const parsed = config.start ? new Date(config.start) : undefined;
-  const start = parsed && !Number.isNaN(parsed.getTime()) ? parsed : startOfDay(now);
+  const start =
+    parsed && !Number.isNaN(parsed.getTime()) ? parsed : calendarRange("day", now).start;
 
   const parsedEnd = config.end ? new Date(config.end) : undefined;
   const end =
     parsedEnd && !Number.isNaN(parsedEnd.getTime())
       ? parsedEnd
-      : new Date(startOfDay(start).getTime() + DAY);
+      : calendarRange("day", start).end;
 
   return { start, end };
 }
@@ -162,27 +91,37 @@ export function resolveTimespan(
   return mode === "fixed" ? resolveFixed(config ?? {}, now) : resolveRelative(config ?? {}, now);
 }
 
-/**
- * Bucket size for a range. `auto` follows Home Assistant's own rule so that the
- * legend buckets the same way a neighbouring energy card does — which matters
- * because `min`/`max`/`avg` are per-bucket values.
- */
-export function periodFor(
-  setting: AggregationSetting | undefined,
-  range: ResolvedTimespan
-): AggregationPeriod {
-  if (setting && setting !== "auto") {
-    return setting;
-  }
+const isMidnight = (date: Date): boolean =>
+  date.getTime() === calendarRange("day", date).start.getTime();
 
-  const days = (range.end.getTime() - range.start.getTime()) / DAY;
+/** `last` is a moment inside the last day, so an end at midnight works as well. */
+const isWholeMonths = (start: Date, last: Date): boolean =>
+  start.getTime() === calendarRange("month", start).start.getTime() &&
+  calendarRange("day", last).end.getTime() === calendarRange("month", last).end.getTime();
+
+/**
+ * The automatic bucket size. For ranges of whole days it is Home Assistant's
+ * own rule, so the legend buckets the way a neighbouring energy card does -
+ * `min`/`max`/`avg` are values per bucket.
+ *
+ * The recorder answers with whole buckets only: those that began before the
+ * range are rounded in, and the running one is missing until it has ended. A
+ * range that begins during the day is therefore asked for in hours, and one of
+ * up to two hours that has only just ended, or has not yet, in five minutes.
+ */
+function autoPeriod(range: ResolvedTimespan, now: Date): AggregationPeriod {
+  const { start } = range;
+  const last = new Date(range.end.getTime() - 1);
+  const days = (last.getTime() - start.getTime()) / DAY;
+
   if (days > 35) {
-    return "month";
+    return isWholeMonths(start, last) ? "month" : "day";
   }
   if (days > 2) {
-    return "day";
+    return isMidnight(start) ? "day" : "hour";
   }
-  return "hour";
+  const recent = now.getTime() - last.getTime() <= HOUR;
+  return recent && days * DAY <= 2 * HOUR ? "5minute" : "hour";
 }
 
 /** Nominal length of one bucket, used to compare period granularities */
@@ -197,26 +136,24 @@ const PERIOD_LENGTH: Record<AggregationPeriod, number> = {
 const PERIODS_FINE_TO_COARSE: AggregationPeriod[] = ["5minute", "hour", "day", "week", "month"];
 
 /**
- * Bucket size for a range selected in a linked chart.
+ * Bucket size for a range, whether configured or selected in a linked chart.
  *
- * A selection is usually far shorter than the configured range, so the legend's
- * own period may be coarser than the selected period itself — asking the
- * recorder for `day` buckets over a selected hour would answer with the whole
- * day. The period is therefore capped at the finest granularity that still fits
- * into the selection, while a *finer* configured period is kept: it decides
- * what `min`/`max`/`avg` mean, and staying finer than the selection is exactly
- * what makes those columns meaningful inside it.
+ * A configured period longer than the range would be answered with all of that
+ * period - `month` over today with the whole month. It is therefore capped at
+ * the longest one that fits, while a finer one is kept: it decides what
+ * `min`/`max`/`avg` mean.
  */
-export function periodForSelection(
+export function periodFor(
   setting: AggregationSetting | undefined,
-  range: ResolvedTimespan
+  range: ResolvedTimespan,
+  now: Date = new Date()
 ): AggregationPeriod {
-  const configured = periodFor(setting, range);
-  const span = range.end.getTime() - range.start.getTime();
-
-  const fitting =
-    [...PERIODS_FINE_TO_COARSE].reverse().find((period) => PERIOD_LENGTH[period] <= span) ??
-    "5minute";
-
-  return PERIOD_LENGTH[configured] <= PERIOD_LENGTH[fitting] ? configured : fitting;
+  const wanted = !setting || setting === "auto" ? autoPeriod(range, now) : setting;
+  // Ranges are closed, so a full hour is one millisecond short of its length;
+  // the hour of a daylight saving change must not cost a day its bucket.
+  const span = range.end.getTime() - range.start.getTime() + 1;
+  const fits = (period: AggregationPeriod): boolean =>
+    PERIOD_LENGTH[period] <= span + (period === "5minute" || period === "hour" ? 0 : HOUR);
+  const fitting = [...PERIODS_FINE_TO_COARSE].reverse().find(fits) ?? "5minute";
+  return PERIOD_LENGTH[wanted] <= PERIOD_LENGTH[fitting] ? wanted : fitting;
 }

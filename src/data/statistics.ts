@@ -168,7 +168,9 @@ export async function fetchStatistics(
     hass.callWS<Statistics>({
       type: "recorder/statistics_during_period",
       start_time: start.toISOString(),
-      end_time: end.toISOString(),
+      // An end on a bucket boundary is exclusive, but the recorder rounds it up
+      // to a whole day, week or month and would answer with the next one too.
+      end_time: new Date(end.getTime() - 1).toISOString(),
       statistic_ids: ids,
       period,
       types: requestedTypes(statTypes),
