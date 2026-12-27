@@ -46,6 +46,9 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
+      # Only a notice on a push: a change always reaches one of the two
+      # repositories first. The weekly run fails if the other never followed.
+      - run: node scripts/check-shared.mjs ${{ github.event_name == 'schedule' && '--strict' || '' }}
       # The bundle is not committed, so a broken rollup config would otherwise
       # only surface during a release.
       - run: npm run build

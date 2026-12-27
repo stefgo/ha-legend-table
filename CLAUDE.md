@@ -45,6 +45,7 @@ src/config/normalize-common.ts  setConfig validation and defaults shared by both
 src/config/normalize-statistics.ts  validation of the statistics card
 src/config/normalize-entity.ts  validation of the entity card
 src/data/timespan.ts            timespan modes -> {start, end} + bucket period
+src/shared/time-range.ts        calendar periods and rolling windows (shared, see below)
 src/data/energy-collection.ts   subscription to the energy date picker
 src/data/statistics.ts          recorder websocket calls
 src/data/aggregate.ts           buckets -> LegendRow (sum/min/max/avg)
@@ -55,6 +56,13 @@ src/legend-styles.ts            legend CSS
 src/wrapped-card.ts             creates the optional `card:` element
 src/link/                       the three link adapters + controller + graph selection
 ```
+
+### Shared time ranges
+
+`src/shared/time-range.ts` and `test/time-range.test.ts` are identical in
+`ha-statistics-extended-graph`: a legend and the graph it embeds have to agree on what "last month"
+is. Change both repositories; `scripts/check-shared.mjs` compares them and fails in the weekly run.
+This is our own code in two places, not a dependency on the other card.
 
 ### Three independent axes
 
@@ -134,7 +142,9 @@ row carries its one value in `sum`/`min`/`max`/`avg`; a text state or a missing 
 Calculated rows reuse `evaluateCalculation()` with one pseudo bucket per term.
 
 `aggregation.period` is not just a performance knob — `min`/`max`/`avg` are computed per bucket,
-so the period decides what those columns mean. `auto` mirrors Home Assistant's own rule.
+so the period decides what those columns mean. `auto` mirrors Home Assistant's own rule for ranges of
+whole days and goes finer for others: the recorder answers in whole buckets, so a coarse bucket would
+add values from before the range (`autoPeriod()`).
 
 ### Config validation
 
