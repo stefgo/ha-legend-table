@@ -35,8 +35,30 @@ export const isCalendarPeriod = (
   period: CalendarPeriod | RollingPeriod
 ): period is CalendarPeriod => CALENDAR_PERIODS.includes(period);
 
+/**
+ * Start of the running `minutes`. Subtracts instead of using the setters: they
+ * read the clock, and in the hour that comes twice in autumn pick the first.
+ */
+export const floorToMinutes = (date: Date, minutes: number): Date =>
+  new Date(
+    date.getTime() -
+      (date.getMinutes() % minutes) * 60_000 -
+      date.getSeconds() * 1000 -
+      date.getMilliseconds()
+  );
+
+/** Midnight, or the first moment of a day whose midnight the clock skips. */
+const toMidnight = (date: Date): Date => {
+  const result = new Date(date);
+  result.setHours(0, 0, 0, 0);
+  return result;
+};
+
 const addDays = (date: Date, days: number): Date => {
   const result = new Date(date);
+  if (days === 0) {
+    return result; // the setter would move the second 2 o'clock to the first
+  }
   result.setDate(result.getDate() + days);
   return result;
 };
@@ -53,21 +75,19 @@ const addMonths = (date: Date, months: number): Date => {
 
 /** Start of the unit `date` lies in. Weeks start on Monday, as in the recorder. */
 const startOf = (period: CalendarPeriod, date: Date): Date => {
-  const result = new Date(date);
   if (period === "hour") {
-    result.setMinutes(0, 0, 0);
-    return result;
+    return floorToMinutes(date, 60);
   }
-  result.setHours(0, 0, 0, 0);
+  const result = toMidnight(date);
   if (period === "week") {
-    return addDays(result, -((result.getDay() + 6) % 7));
+    return toMidnight(addDays(result, -((result.getDay() + 6) % 7)));
   }
   if (period === "month") {
     result.setDate(1);
   } else if (period === "year") {
     result.setMonth(0, 1);
   }
-  return result;
+  return toMidnight(result);
 };
 
 /** Moves the start of a unit by whole units. */
@@ -76,13 +96,13 @@ const shiftStart = (period: CalendarPeriod, start: Date, units: number): Date =>
     case "hour":
       return new Date(start.getTime() + units * HOUR);
     case "day":
-      return addDays(start, units);
+      return toMidnight(addDays(start, units));
     case "week":
-      return addDays(start, units * 7);
+      return toMidnight(addDays(start, units * 7));
     case "month":
-      return addMonths(start, units);
+      return toMidnight(addMonths(start, units));
     case "year":
-      return addMonths(start, units * 12);
+      return toMidnight(addMonths(start, units * 12));
   }
 };
 
@@ -136,3 +156,20 @@ export const rollingRange = (
 /** A configured end at local midnight means "up to", not the day that begins. */
 export const closeEnd = (end: Date): Date =>
   end.getTime() === startOf("day", end).getTime() ? new Date(end.getTime() - 1) : end;
+
+/**
+ * A configured moment. `Date` reads a date without a time as midnight UTC; here
+ * it is the local day, and as an end it includes all of that day.
+ */
+export const parseMoment = (text: string, edge: "start" | "end"): Date => {
+  const day = /^\s*(\d{4})-(\d{2})-(\d{2})\s*$/u.exec(String(text));
+  if (!day) {
+    return new Date(text);
+  }
+  const [year, month, date] = day.slice(1).map(Number);
+  const start = new Date(year, month - 1, date);
+  if (start.getMonth() !== month - 1 || start.getDate() !== date) {
+    return new Date(Number.NaN);
+  }
+  return edge === "start" ? start : calendarRange("day", start).end;
+};

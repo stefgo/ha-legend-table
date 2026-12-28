@@ -1,6 +1,12 @@
 import { beforeAll, describe, expect, it } from "vitest";
 
-import { calendarRange, closeEnd, rollingRange } from "../src/shared/time-range";
+import {
+  calendarRange,
+  closeEnd,
+  floorToMinutes,
+  parseMoment,
+  rollingRange,
+} from "../src/shared/time-range";
 import type { CalendarPeriod, RollingPeriod } from "../src/shared/time-range";
 
 const pad = (value: number, length = 2) => String(value).padStart(length, "0");
@@ -68,5 +74,50 @@ describe("closeEnd", () => {
   it("keeps any other end", () => {
     const end = new Date("2024-01-31T23:59:59");
     expect(closeEnd(end)).toBe(end);
+  });
+});
+
+describe("the hour that comes twice in autumn", () => {
+  const second = new Date("2026-10-25T01:37:00Z"); // 2:37 for the second time
+
+  it("is not taken for the first one", () => {
+    expect(calendarRange("hour", second).start.toISOString()).toBe("2026-10-25T01:00:00.000Z");
+    expect(floorToMinutes(second, 5).toISOString()).toBe("2026-10-25T01:35:00.000Z");
+    expect(rollingRange("last_24_hours", second).end).toEqual(second);
+  });
+});
+
+it.each([
+  ["America/Santiago", "2026-09-06T15:00:00Z"],
+  ["Africa/Cairo", "2026-04-24T12:00:00Z"],
+  ["Atlantic/Azores", "2026-03-29T12:00:00Z"],
+])("ends a day without a midnight at its end: %s", (zone, noon) => {
+  const before = process.env.TZ;
+  process.env.TZ = zone;
+  try {
+    const range = calendarRange("day", new Date(noon));
+    expect(local(range.start).slice(11)).toBe("01:00:00.000");
+    expect(local(range.end).slice(11)).toBe("23:59:59.999");
+    expect(range.end.getDate()).toBe(range.start.getDate());
+    const next = calendarRange("day", new Date(noon), 1);
+    expect(next.start.getTime()).toBe(range.end.getTime() + 1);
+  } finally {
+    process.env.TZ = before;
+  }
+});
+
+describe("parseMoment", () => {
+  it("reads a date without a time as the whole local day", () => {
+    expect(local(parseMoment("2026-11-01", "start"))).toBe("2026-11-01 00:00:00.000");
+    expect(local(parseMoment("2026-11-30", "end"))).toBe("2026-11-30 23:59:59.999");
+  });
+  it("keeps a time and a time zone", () => {
+    expect(local(parseMoment("2026-12-01T00:00:00", "end"))).toBe("2026-12-01 00:00:00.000");
+    expect(parseMoment("2026-11-01T00:00:00Z", "start").toISOString()).toBe(
+      "2026-11-01T00:00:00.000Z"
+    );
+  });
+  it.each(["2026-02-30", "2026-13-01", "yesterday"])("rejects %s", (text) => {
+    expect(parseMoment(text, "start").getTime()).toBeNaN();
   });
 });

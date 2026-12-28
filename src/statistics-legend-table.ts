@@ -70,9 +70,8 @@ export class StatisticsLegendTableCard extends LegendTableBase<
   private _metadata: StatisticsMetadata = {};
   /**
    * Metadata survives a refresh — it answers what a statistic is called and
-   * which unit it is stored in, neither of which changes while the dashboard is
-   * open. Cleared on a config change, which is the only thing that can change
-   * the set of ids it holds.
+   * which unit the recorder answers in. It is loaded again when the ids or the
+   * unit of one of their entities change, and dropped on a config change.
    */
   private _metadataCache = new StatisticsMetadataCache();
 

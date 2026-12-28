@@ -17,7 +17,14 @@ import type {
   AggregationSetting,
   TimespanConfig,
 } from "../config/types";
-import { calendarRange, isCalendarPeriod, rollingRange } from "../shared/time-range";
+import {
+  calendarRange,
+  closeEnd,
+  floorToMinutes,
+  isCalendarPeriod,
+  parseMoment,
+  rollingRange,
+} from "../shared/time-range";
 import type { RollingPeriod } from "../shared/time-range";
 
 export interface ResolvedTimespan {
@@ -35,19 +42,15 @@ const DAY = 24 * HOUR;
  * window of 24 hours then holds 24 finished hours rather than 23.
  */
 function lastCompiled(period: RollingPeriod, now: Date): Date {
-  const end = new Date(now);
   switch (period) {
     case "last_60_minutes":
-      end.setMinutes(Math.floor(end.getMinutes() / 5) * 5, 0, 0);
-      return end;
+      return floorToMinutes(now, 5);
     case "last_24_hours":
     case "last_7_days":
     case "last_30_days":
-      end.setMinutes(0, 0, 0);
-      return end;
+      return floorToMinutes(now, 60);
     case "last_12_months":
-      end.setHours(0, 0, 0, 0);
-      return end;
+      return calendarRange("day", now).start;
   }
 }
 
@@ -63,14 +66,14 @@ function resolveRelative(config: TimespanConfig, now: Date): ResolvedTimespan {
 
 /** Resolves a `fixed` timespan, defaulting to today when unparseable */
 function resolveFixed(config: TimespanConfig, now: Date): ResolvedTimespan {
-  const parsed = config.start ? new Date(config.start) : undefined;
+  const parsed = config.start ? parseMoment(config.start, "start") : undefined;
   const start =
     parsed && !Number.isNaN(parsed.getTime()) ? parsed : calendarRange("day", now).start;
 
-  const parsedEnd = config.end ? new Date(config.end) : undefined;
+  const parsedEnd = config.end ? parseMoment(config.end, "end") : undefined;
   const end =
     parsedEnd && !Number.isNaN(parsedEnd.getTime())
-      ? parsedEnd
+      ? closeEnd(parsedEnd)
       : calendarRange("day", start).end;
 
   return { start, end };
@@ -94,6 +97,12 @@ export function resolveTimespan(
 const isMidnight = (date: Date): boolean =>
   date.getTime() === calendarRange("day", date).start.getTime();
 
+/** Ranges are closed, so the last millisecond of an hour counts as its end. */
+const isFullHour = (date: Date): boolean => {
+  const next = new Date(date.getTime() + 1);
+  return next.getTime() - floorToMinutes(next, 60).getTime() <= 1;
+};
+
 /** `last` is a moment inside the last day, so an end at midnight works as well. */
 const isWholeMonths = (start: Date, last: Date): boolean =>
   start.getTime() === calendarRange("month", start).start.getTime() &&
@@ -106,8 +115,10 @@ const isWholeMonths = (start: Date, last: Date): boolean =>
  *
  * The recorder answers with whole buckets only: those that began before the
  * range are rounded in, and the running one is missing until it has ended. A
- * range that begins during the day is therefore asked for in hours, and one of
- * up to two hours that has only just ended, or has not yet, in five minutes.
+ * range that begins or has ended during the day is therefore asked for in hours,
+ * up to 35 days. One of up to two hours is asked for in five minutes if it has
+ * only just ended, or has not yet, or if it is recent and does not consist of
+ * full hours. Older five minutes may have been purged.
  */
 function autoPeriod(range: ResolvedTimespan, now: Date): AggregationPeriod {
   const { start } = range;
@@ -118,10 +129,18 @@ function autoPeriod(range: ResolvedTimespan, now: Date): AggregationPeriod {
     return isWholeMonths(start, last) ? "month" : "day";
   }
   if (days > 2) {
-    return isMidnight(start) ? "day" : "hour";
+    // An end written as 23:59 means the whole day as well.
+    const endsWithDay =
+      range.end.getTime() > now.getTime() ||
+      last.getTime() >= calendarRange("day", last).end.getTime() - MINUTE;
+    return isMidnight(start) && endsWithDay ? "day" : "hour";
   }
-  const recent = now.getTime() - last.getTime() <= HOUR;
-  return recent && days * DAY <= 2 * HOUR ? "5minute" : "hour";
+  if (days * DAY > 2 * HOUR) {
+    return "hour";
+  }
+  const age = now.getTime() - last.getTime();
+  const fullHours = isFullHour(start) && isFullHour(new Date(last.getTime() + 1));
+  return age <= HOUR || (age <= DAY && !fullHours) ? "5minute" : "hour";
 }
 
 /** Nominal length of one bucket, used to compare period granularities */

@@ -59,3 +59,48 @@ it("does not ask the recorder for the day that begins at the end", async () => {
   await fetchStatistics({ callWS } as never, ["sensor.x"], start, end, "day", new Set(["change"]));
   expect(callWS.mock.calls[0][0].end_time).toBe("2026-11-30T22:59:59.999Z");
 });
+
+describe("a fixed range", () => {
+  const range = (start: string, end?: string) =>
+    resolveTimespan({ mode: "fixed", start, end }, NOW)!;
+  const auto = (start: string, end: string) => periodFor("auto", range(start, end), NOW);
+
+  it("covers whole days when given as dates", () => {
+    const november = range("2026-11-01", "2026-11-30");
+    expect(november.start).toEqual(new Date("2026-11-01T00:00:00"));
+    expect(november.end).toEqual(new Date("2026-11-30T23:59:59.999"));
+    expect(auto("2026-11-01", "2026-11-30")).toBe("day");
+    expect(range("2026-11-30")).toEqual(range("2026-11-30", "2026-11-30"));
+  });
+
+  it("excludes the day that begins at an end with a time", () => {
+    expect(range("2026-11-01", "2026-12-01T00:00:00").end).toEqual(
+      new Date("2026-11-30T23:59:59.999")
+    );
+  });
+
+  it.each([
+    ["ended at noon", "2026-12-01T00:00:00", "2026-12-10T12:00:00", "hour"],
+    ["ended earlier today", "2026-12-10T00:00:00", "2026-12-16T08:00:00", "hour"],
+    ["still running", "2026-12-01T00:00:00", "2026-12-20T12:00:00", "day"],
+    ["to the last second", "2026-12-01T00:00:00", "2026-12-09T23:59:59", "day"],
+    ["more than 35 days", "2026-09-01T00:00:00", "2026-12-10T12:00:00", "day"],
+    ["off the hour, recent", "2026-12-16T06:30:00", "2026-12-16T07:30:00", "5minute"],
+    ["off the hour, old", "2026-10-01T08:30:00", "2026-10-01T09:30:00", "hour"],
+  ])("%s", (_name, start, end, expected) => {
+    expect(auto(start, end)).toBe(expected);
+  });
+});
+
+it("shows exactly the earlier 60 minutes", () => {
+  const now = new Date("2026-12-16T10:37:00");
+  expect(bucket({ period: "last_60_minutes", offset: -1 }, undefined, now)).toBe("5minute");
+});
+
+it("ends rolling windows in the second of two equal hours", () => {
+  const now = new Date("2026-10-25T01:37:00Z");
+  const end = (period: "last_60_minutes" | "last_24_hours") =>
+    resolveTimespan({ mode: "relative", period }, now)!.end.toISOString();
+  expect(end("last_60_minutes")).toBe("2026-10-25T01:35:00.000Z");
+  expect(end("last_24_hours")).toBe("2026-10-25T01:00:00.000Z");
+});

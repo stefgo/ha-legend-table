@@ -249,8 +249,8 @@ entities:
 
 The terms are applied **in configuration order**; there is no operator precedence. Calculation
 happens **per bucket** over the union of all bucket timestamps, so `Min`/`Max`/`Ø` still mean
-“weakest/strongest/average bucket”. If a statistic has no value for a bucket, it counts as 0
-there; a division by 0 drops the affected bucket. If a calculation consists only of constants, it
+“weakest/strongest/average bucket”. If a statistic has no value for a bucket, `sum` and
+`state` keep their last reading, everything else counts as 0 there; a division by 0 drops the affected bucket. If a calculation consists only of constants, it
 yields exactly one value. `entities[].multiply` and `entities[].add` are then applied to the
 result of each bucket.
 
@@ -267,7 +267,7 @@ units of power or energy without a `multiply`.
 | `period`           | string  | `day`    | `relative` only, described under the table |
 | `offset`           | number  | `0`      | `relative` only: shifts the range; negative values lead into the past, described under the table |
 | `count`            | number  | `1`      | `relative` only, calendar periods: number of units, ending at the one selected by `offset` |
-| `start` / `end`    | string  | –        | `fixed` only: ISO 8601 timestamps |
+| `start` / `end`    | string  | –        | `fixed` only: a date or an ISO 8601 timestamp, **in quotes**, described under the table |
 | `follow_selection` | boolean | `true`   | Follow a period selected in an embedded graph, see [Following a graph selection](#following-a-graph-selection) |
 
 **`mode: energy`** couples the legend to the dashboard's energy date picker. That is the most
@@ -291,6 +291,19 @@ A sliding window ends where the recorder has finished values: at the last full f
 (`last_60_minutes`), at midnight today (`last_12_months`) or at the last full hour (all others).
 
 **`mode: fixed`** — an explicit `start`/`end` that never moves.
+
+```yaml
+timespan:
+  mode: fixed
+  start: "2026-11-01"
+  end: "2026-11-30"     # including November 30; defaults to the end of the start day
+```
+
+A date without a time is a whole day in the time zone of the browser. With a time, an `end` at
+midnight excludes the day that begins there: `"2026-12-01T00:00:00"` shows November as well.
+
+Keep the quotes. The YAML editor of Home Assistant turns a date without them into a UTC timestamp,
+so the range would begin at 1 or 2 o'clock in Central Europe.
 
 #### Following a graph selection
 
@@ -416,18 +429,19 @@ Two values are worth knowing:
 The bucket size is not only a performance question: `min`/`max`/`avg` are computed **per bucket**.
 With `period: day`, `Max` is therefore the strongest day; with `period: hour` the strongest hour.
 
-`auto` picks a size that keeps `Σ` exact for the range:
+`auto` picks a size that keeps `Σ` exact for ranges on full hours, with the exception named below:
 
 | Range | Bucket |
 | ----- | ------ |
-| up to 2 hours, running or just ended | `5minute` |
+| up to 2 hours, running, just ended or off the full hour within the last day | `5minute` |
 | up to 2 days | `hour` |
-| longer, starting at midnight | `day` |
-| longer, starting during the day (`last_7_days`, `last_30_days`) | `hour` |
+| longer, whole days or still running since a midnight | `day` |
+| longer, starting or ended during a day (`last_7_days`, `last_30_days`) | `hour` |
 | more than 35 days, whole months | `month` |
 | more than 35 days, otherwise | `day` |
 
-The recorder answers in whole buckets. A size set by hand is therefore reduced if it is longer than
+The recorder answers in whole buckets. Beyond 35 days, a range that starts or ended during a day
+therefore counts all of that day; set `period: hour` if that matters. A size set by hand is therefore reduced if it is longer than
 the range, but it can still reach over its edges: `week` over a month adds the days of the first and
 last week that lie outside it.
 

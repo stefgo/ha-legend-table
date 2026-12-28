@@ -69,7 +69,8 @@ function clamp(value: number, min?: number, max?: number): number {
  * average bucket" just like for a plain statistic row. Terms are applied in
  * configuration order, without operator precedence.
  *
- * A statistic that has no value for a bucket contributes 0 rather than dropping
+ * A `sum` or `state` is a reading: it stays valid until the next one. Any other
+ * statistic that has no value for a bucket contributes 0 rather than dropping
  * the bucket — with `subtract` terms the alternative would silently lose whole
  * buckets from the sum. A division by zero does drop its bucket, since there is
  * no meaningful value to show for it.
@@ -98,6 +99,11 @@ export function evaluateCalculation(
     return byStart;
   });
 
+  const isReading = calculation.terms.map((term) =>
+    ["sum", "state"].includes(term.statType ?? fallbackStatType)
+  );
+  const lastReading: (number | undefined)[] = [];
+
   const starts = new Set<number>();
   termValues.forEach((values) => {
     if (values instanceof Map) {
@@ -109,8 +115,14 @@ export function evaluateCalculation(
     let result = calculation.initialValue;
     for (let index = 0; index < calculation.terms.length; index += 1) {
       const values = termValues[index];
-      const value =
-        values instanceof Map ? (start !== undefined ? values.get(start) ?? 0 : 0) : values;
+      let value: number;
+      if (values instanceof Map) {
+        const known = start === undefined ? undefined : values.get(start);
+        value = known ?? (isReading[index] ? lastReading[index] : undefined) ?? 0;
+        lastReading[index] = known ?? lastReading[index];
+      } else {
+        value = values;
+      }
 
       switch (calculation.terms[index].operation) {
         case "subtract":
