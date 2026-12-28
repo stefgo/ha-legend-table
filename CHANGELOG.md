@@ -8,6 +8,40 @@ An entry is put together by the release workflow: the text written by hand in
 are added to the release page and do not belong in an entry. The entries up to
 0.5.3 were written by hand as a whole.
 
+## [1.2.1](https://github.com/stefgo/ha-legend-table/compare/v1.2.0...v1.2.1) (2026-12-28)
+
+### Dates without a time are whole days
+
+In `mode: fixed`, `start: "2026-11-01"` with `end: "2026-11-30"` now covers all of November in your
+time zone. Such a date was read as midnight UTC, so in Central Europe the range began at 1 or 2
+o'clock and its last day was almost missing.
+
+**Check your configuration** if you wrote the day *after* the range as `end` without a time: that day
+is now included. `"2026-12-01T00:00:00"` still excludes it. Put dates in quotes, the YAML editor of
+Home Assistant otherwise converts them to UTC.
+
+### Clock changes
+
+In the hour that comes twice in autumn, `hour`, `last_60_minutes` and `last_24_hours` showed the first of the two.
+Where the clock changes at midnight, as in Chile or Egypt, the day of the change ran until 0:59 of
+the next one.
+
+### Exact totals for uneven ranges
+
+- `last_60_minutes` with an `offset` showed one full hour instead of the 60 minutes asked for.
+- A range of 2 to 35 days that ended during a day counted all of that day. It is now added up from
+  hours, so `Min`, `Max` and `Ø` are values per hour there. Whole months given as dates are added up
+  by month beyond 35 days.
+
+### Calculated rows from meter readings
+
+With `stat_type: sum` or `state`, a term without a value for the last interval counted as 0 and the
+row dropped. The last reading now stays valid, as in Statistics Extended Graph.
+
+### Bug Fixes
+
+* Read dates as local days and keep totals exact ([39389bf](https://github.com/stefgo/ha-legend-table/commit/39389bff42950e9ed08314aa8761d21e645c8e0d))
+
 ## [1.2.0](https://github.com/stefgo/ha-legend-table/compare/v1.1.2...v1.2.0) (2026-12-27)
 
 ### Totals match the selected range
